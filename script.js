@@ -1,21 +1,22 @@
 "use strict";
 
 /**
- * Ceramic Clepsydra — Phase 5
- * Preserves Phases 1–4 and adds:
- * - Brick background drawn on canvas
- * - In-canvas HUD: level name (top left), lives as hearts (top right),
- *   and a message line in the middle
+ * Ceramic Clepsydra — Phase 6
+ * Preserves Phases 1–5 and adds:
+ * - LEVELS array with 5 levels (name, targets, bridges, crackInterval, leakPerSec)
+ * - startLevel(index) function that resets everything
+ * - Every vessel starts at 10, player has 5 lives
  */
 
 const GAME_CONFIG = {
   title: "Ceramic Clepsydra",
-  phase: 5,
+  phase: 6,
   totalLevels: 5,
   width: 900,
   height: 570,
   maxDt: 0.5,
-  maxLives: 3,
+  maxLives: 5,
+  startWater: 10,
 };
 
 const GAME_STATES = {
@@ -27,23 +28,60 @@ const GAME_STATES = {
   LOSE: "lose",
 };
 
-const LEVEL_NAMES = [
-  "1. Clay Basin",
-  "2. Twin Vessels",
-  "3. Bridge Lock",
-  "4. Thermal Seam",
-  "5. Kiln Gate",
+const LEVELS = [
+  {
+    name: "First Drip",
+    targets: [60, 40],
+    bridges: 0,
+    crackInterval: null,
+    leakPerSec: 0,
+  },
+  {
+    name: "First Bridge",
+    targets: [50, 70, 35],
+    bridges: 1,
+    crackInterval: 14,
+    leakPerSec: 0,
+  },
+  {
+    name: "Twin Spans",
+    targets: [65, 30, 55],
+    bridges: 2,
+    crackInterval: 12,
+    leakPerSec: 0,
+  },
+  {
+    name: "Slow Seep",
+    targets: [45, 75, 30, 60],
+    bridges: 2,
+    crackInterval: 11,
+    leakPerSec: 0.7,
+  },
+  {
+    name: "Master Seep",
+    targets: [70, 35, 80, 50],
+    bridges: 3,
+    crackInterval: 10,
+    leakPerSec: 0.9,
+  },
 ];
 
 let gameState = GAME_STATES.MENU;
 
 const state = {
+  levelIndex: 0,
   currentLevel: 1,
-  levelName: LEVEL_NAMES[0],
+  levelName: LEVELS[0].name,
   lives: GAME_CONFIG.maxLives,
   message: "Fill & drain vessels to balance the kiln.",
   elapsedTime: 0,
   pulse: 0,
+  vessels: [],
+  bridges: [],
+  cracks: [],
+  crackTimer: null,
+  leakPerSec: 0,
+  gateOpen: false,
 };
 
 const canvas = document.getElementById("game-canvas");
@@ -67,9 +105,41 @@ function setMessage(text) {
   state.message = text;
 }
 
+function startLevel(index) {
+  const safeIndex = Math.max(0, Math.min(index, LEVELS.length - 1));
+  const level = LEVELS[safeIndex];
+
+  state.levelIndex = safeIndex;
+  state.currentLevel = safeIndex + 1;
+  state.levelName = `${state.currentLevel}. ${level.name}`;
+  state.lives = GAME_CONFIG.maxLives;
+  state.elapsedTime = 0;
+  state.crackTimer = level.crackInterval;
+  state.leakPerSec = level.leakPerSec;
+  state.gateOpen = false;
+  state.cracks = [];
+
+  state.vessels = level.targets.map((target, i) => ({
+    id: i,
+    level: GAME_CONFIG.startWater,
+    target,
+    max: 100,
+    matched: false,
+  }));
+
+  state.bridges = Array.from({ length: level.bridges }, (_, i) => ({
+    id: i,
+    locked: false,
+    value: 0,
+  }));
+
+  setMessage(`Reach targets: ${level.targets.join(", ")}`);
+  setGameState(GAME_STATES.PLAY);
+}
+
 function updateHud() {
   if (levelIndicator) {
-    levelIndicator.textContent = `Level ${state.currentLevel} / ${GAME_CONFIG.totalLevels}`;
+    levelIndicator.textContent = `Level ${state.currentLevel} / ${LEVELS.length}`;
   }
   if (statusIndicator) {
     statusIndicator.textContent = gameState.toUpperCase();
@@ -77,7 +147,6 @@ function updateHud() {
 }
 
 function update(dt) {
-  // Always advance subtle ambient pulse for kiln glow
   state.pulse += dt * 1.8;
 
   if (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN) {
@@ -106,7 +175,6 @@ function drawBrickWall(width, height) {
     }
   }
 
-  // Subtle breathing warm kiln glow
   const glowAlpha = 0.12 + Math.sin(state.pulse) * 0.03;
   const glow = ctx.createRadialGradient(
     width / 2,
@@ -129,22 +197,8 @@ function drawHeart(cx, cy, size, filled) {
   ctx.translate(cx, cy);
   ctx.beginPath();
   ctx.moveTo(0, size * 0.35);
-  ctx.bezierCurveTo(
-    size * 0.5,
-    -size * 0.2,
-    size,
-    size * 0.35,
-    0,
-    size
-  );
-  ctx.bezierCurveTo(
-    -size,
-    size * 0.35,
-    -size * 0.5,
-    -size * 0.2,
-    0,
-    size * 0.35
-  );
+  ctx.bezierCurveTo(size * 0.5, -size * 0.2, size, size * 0.35, 0, size);
+  ctx.bezierCurveTo(-size, size * 0.35, -size * 0.5, -size * 0.2, 0, size * 0.35);
   ctx.closePath();
 
   if (filled) {
@@ -167,7 +221,6 @@ function drawHeart(cx, cy, size, filled) {
 function drawCanvasHud(width) {
   if (!ctx) return;
 
-  // Top translucent HUD bar
   const barH = 48;
   ctx.fillStyle = "rgba(20, 12, 8, 0.78)";
   ctx.fillRect(0, 0, width, barH);
@@ -191,12 +244,12 @@ function drawCanvasHud(width) {
   ctx.textAlign = "center";
   ctx.fillText(state.message, width / 2, barH / 2);
 
-  // Top-right: Lives as hearts
-  const heartSpacing = 28;
-  const startX = width - 26 - (GAME_CONFIG.maxLives - 1) * heartSpacing;
+  // Top-right: Lives as hearts (5 lives)
+  const heartSpacing = 26;
+  const startX = width - 24 - (GAME_CONFIG.maxLives - 1) * heartSpacing;
   const heartY = barH / 2 - 7;
   for (let i = 0; i < GAME_CONFIG.maxLives; i++) {
-    drawHeart(startX + i * heartSpacing, heartY, 13, i < state.lives);
+    drawHeart(startX + i * heartSpacing, heartY, 12, i < state.lives);
   }
 }
 
@@ -224,7 +277,7 @@ function draw() {
   ctx.lineTo(width, height - floorHeight);
   ctx.stroke();
 
-  // In-canvas HUD (level name, message line, hearts)
+  // In-canvas HUD
   drawCanvasHud(width);
 }
 
@@ -235,8 +288,6 @@ function gameLoop(timestamp) {
 
   const rawDt = (timestamp - lastTimestamp) / 1000;
   lastTimestamp = timestamp;
-
-  // Limit dt to 0.5 seconds
   const dt = Math.min(Math.max(rawDt, 0), GAME_CONFIG.maxDt);
 
   update(dt);
@@ -245,22 +296,14 @@ function gameLoop(timestamp) {
   rafId = requestAnimationFrame(gameLoop);
 }
 
-function resetGame() {
-  state.elapsedTime = 0;
-  state.lives = GAME_CONFIG.maxLives;
-  state.levelName = LEVEL_NAMES[state.currentLevel - 1] || LEVEL_NAMES[0];
-  setMessage("Fill & drain vessels to balance the kiln.");
-  setGameState(GAME_STATES.MENU);
-}
-
 function init() {
   if (!canvas || !ctx || !menuOverlay) return;
 
   if (sampleBtn) {
-    sampleBtn.addEventListener("click", resetGame);
+    sampleBtn.addEventListener("click", () => startLevel(state.levelIndex));
   }
 
-  updateHud();
+  startLevel(0);
   lastTimestamp = 0;
   if (rafId !== null) {
     cancelAnimationFrame(rafId);
