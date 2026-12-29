@@ -80,6 +80,7 @@ const state = {
   elapsedTime: 0,
   pulse: 0,
   vessels: [],
+  drops: [],
   bridges: [],
   cracks: [],
   crackTimer: null,
@@ -149,6 +150,7 @@ function startLevel(index) {
   state.leakPerSec = level.leakPerSec;
   state.gateOpen = false;
   state.cracks = [];
+  state.drops = [];
 
   state.vessels = level.targets.map((target, i) => ({
     id: i,
@@ -200,6 +202,15 @@ function update(dt) {
       // Flow at 18 units/sec; cannot fill and drain at the same time
       if (v.filling) {
         v.level = Math.min(v.max, v.level + GAME_CONFIG.flowSpeed * dt);
+        if (Math.random() < dt * 10) {
+          state.drops.push({
+            vesselId: v.id,
+            x: v.x + v.w / 2 + (Math.random() - 0.5) * 18,
+            y: v.y + 8,
+            vy: 90 + Math.random() * 40,
+            r: 3 + Math.random() * 2,
+          });
+        }
         if (v.level >= v.max) v.filling = false;
       } else if (v.draining) {
         v.level = Math.max(0, v.level - GAME_CONFIG.flowSpeed * dt);
@@ -207,6 +218,26 @@ function update(dt) {
       }
       v.matched = isVesselMatched(v);
     });
+
+    // Update falling water drops
+    for (let i = state.drops.length - 1; i >= 0; i--) {
+      const drop = state.drops[i];
+      const vessel = state.vessels[drop.vesselId];
+      if (!vessel) {
+        state.drops.splice(i, 1);
+        continue;
+      }
+      drop.vy += 420 * dt;
+      drop.y += drop.vy * dt;
+
+      const interiorTop = vessel.y + 30;
+      const interiorBottom = vessel.y + vessel.h - 6;
+      const waterY = interiorBottom - (Math.max(0, Math.min(vessel.max, vessel.level)) / vessel.max) * (interiorBottom - interiorTop);
+
+      if (drop.y >= waterY) {
+        state.drops.splice(i, 1);
+      }
+    }
   }
 }
 
@@ -490,12 +521,28 @@ function drawButton(rect, label, active, activeColor) {
   ctx.restore();
 }
 
+function drawDrops() {
+  if (!ctx) return;
+  for (const drop of state.drops) {
+    ctx.save();
+    ctx.fillStyle = "rgba(128, 218, 232, 0.9)";
+    ctx.beginPath();
+    ctx.moveTo(drop.x, drop.y - drop.r * 1.4);
+    ctx.quadraticCurveTo(drop.x + drop.r, drop.y, drop.x, drop.y + drop.r);
+    ctx.quadraticCurveTo(drop.x - drop.r, drop.y, drop.x, drop.y - drop.r * 1.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawVessels() {
   state.vessels.forEach((vessel) => {
     drawVessel(vessel);
     drawButton(vessel.fillBtn, "Fill", vessel.filling, "#2f8fa3");
     drawButton(vessel.drainBtn, "Drain", vessel.draining, "#b85c38");
   });
+  drawDrops();
 }
 
 function pointInRect(px, py, rect) {
