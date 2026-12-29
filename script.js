@@ -660,13 +660,22 @@ function drawBridges() {
   for (const bridge of state.bridges) {
     // Gap platform / bridge frame
     ctx.save();
-    ctx.fillStyle = "rgba(20, 12, 8, 0.72)";
-    ctx.strokeStyle = bridge.locked ? "#70c986" : "#dfaa82";
-    ctx.lineWidth = 2;
+    if (bridge.locked) {
+      ctx.shadowColor = "rgba(112, 201, 134, 0.85)";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "rgba(56, 110, 78, 0.88)";
+      ctx.strokeStyle = "#a6e6b8";
+      ctx.lineWidth = 2.5;
+    } else {
+      ctx.fillStyle = "rgba(20, 12, 8, 0.72)";
+      ctx.strokeStyle = "#dfaa82";
+      ctx.lineWidth = 2;
+    }
     ctx.beginPath();
     ctx.roundRect(bridge.x, bridge.y, bridge.w, bridge.h, 8);
     ctx.fill();
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     // Small gap notch in the middle
     if (!bridge.locked) {
@@ -773,13 +782,28 @@ function handleCanvasClick(event) {
           const existing = state.blocks.find((b) => b.id === currentId);
           if (existing) existing.used = false;
           bridge.sockets[sIdx] = null;
+          bridge.locked = false;
         } else if (state.selectedBlockId) {
-          // Place selected block into empty socket
+          // Place selected block into empty socket (check polarity against other socket)
           const selected = state.blocks.find((b) => b.id === state.selectedBlockId && !b.used);
           if (selected) {
+            const otherIdx = sIdx === 0 ? 1 : 0;
+            const otherId = bridge.sockets[otherIdx];
+            const otherBlock = otherId ? state.blocks.find((b) => b.id === otherId) : null;
+
+            if (otherBlock && otherBlock.type === selected.type) {
+              setMessage("Same signs push apart");
+              return;
+            }
+
             selected.used = true;
             bridge.sockets[sIdx] = selected.id;
             state.selectedBlockId = null;
+
+            if (otherBlock && otherBlock.type !== selected.type) {
+              bridge.locked = true;
+              setMessage("Bridge locked!");
+            }
           }
         }
         return;
