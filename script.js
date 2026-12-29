@@ -266,8 +266,9 @@ function update(dt) {
           state.lives = Math.max(0, state.lives - 1);
           setMessage(`Vessel ${v.id + 1} overflowed! Reset to 40 (-1 life).`);
           if (state.lives <= 0) {
-            setMessage("Out of lives! Kiln failed.");
+            setMessage("The kiln cracked!");
             setGameState(GAME_STATES.LOSE);
+            showLoseOverlay();
           }
         }
       } else if (v.draining) {
@@ -1065,10 +1066,45 @@ function handleCanvasClick(event) {
   }
 }
 
+function showLoseOverlay() {
+  if (!menuOverlay) return;
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #d95b4c; border-radius: 14px; padding: 28px 34px; text-align: center; max-width: 420px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #ff9c8f; margin-bottom: 10px;">The Kiln Cracked</h2>
+      <p style="color: #f5ebd8; margin-bottom: 20px;">All lives lost on Level ${state.currentLevel}.</p>
+      <div style="display: flex; gap: 12px; justify-content: center;">
+        <button type="button" class="btn-celadon" id="try-again-btn">Try Again</button>
+        <button type="button" class="btn-celadon" id="main-menu-btn" style="background: #593829; border-color: #dfaa82;">Main Menu</button>
+      </div>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+
+  const tryAgainBtn = document.getElementById("try-again-btn");
+  if (tryAgainBtn) {
+    tryAgainBtn.addEventListener("click", () => startLevel(state.levelIndex));
+  }
+  const mainMenuBtn = document.getElementById("main-menu-btn");
+  if (mainMenuBtn) {
+    mainMenuBtn.addEventListener("click", () => {
+      hideOverlay();
+      setGameState(GAME_STATES.MENU);
+    });
+  }
+}
+
 function handleKeyDown(event) {
+  const key = event.key.toLowerCase();
+
+  // Instant restart on R key
+  if (key === "r" && (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.LOSE || gameState === GAME_STATES.WON)) {
+    startLevel(state.levelIndex);
+    return;
+  }
+
   if (gameState !== GAME_STATES.PLAY && gameState !== GAME_STATES.OPEN) return;
 
-  const key = event.key.toLowerCase();
   const fillKeys = ["1", "2", "3", "4"];
   const drainKeys = ["q", "w", "e", "r"];
 
