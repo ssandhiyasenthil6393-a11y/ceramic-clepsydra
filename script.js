@@ -10,15 +10,16 @@
 
 const GAME_CONFIG = {
   title: "Ceramic Clepsydra",
-  phase: 8,
+  phase: 9,
   totalLevels: 5,
   width: 900,
   height: 570,
-  floorHeight: 72,
+  floorHeight: 78,
   maxDt: 0.5,
   maxLives: 5,
   startWater: 10,
   targetBand: 9,
+  flowSpeed: 18,
 };
 
 const GAME_STATES = {
@@ -116,13 +117,22 @@ function layoutVessels() {
   const gap = count >= 4 ? 54 : 84;
   const totalW = count * jarW + (count - 1) * gap;
   const startX = (GAME_CONFIG.width - totalW) / 2;
-  const y = GAME_CONFIG.height - GAME_CONFIG.floorHeight - jarH - 8;
+  const y = GAME_CONFIG.height - GAME_CONFIG.floorHeight - jarH - 12;
+  const btnY = GAME_CONFIG.height - GAME_CONFIG.floorHeight + 20;
+  const btnW = 54;
+  const btnH = 30;
+  const btnGap = 8;
 
   state.vessels.forEach((vessel, i) => {
     vessel.x = startX + i * (jarW + gap);
     vessel.y = y;
     vessel.w = jarW;
     vessel.h = jarH;
+
+    const btnTotalW = btnW * 2 + btnGap;
+    const btnStartX = vessel.x + (jarW - btnTotalW) / 2;
+    vessel.fillBtn = { x: btnStartX, y: btnY, w: btnW, h: btnH };
+    vessel.drainBtn = { x: btnStartX + btnW + btnGap, y: btnY, w: btnW, h: btnH };
   });
 }
 
@@ -146,10 +156,14 @@ function startLevel(index) {
     target,
     max: 100,
     matched: false,
+    filling: false,
+    draining: false,
     x: 0,
     y: 0,
     w: 110,
     h: 190,
+    fillBtn: { x: 0, y: 0, w: 54, h: 30 },
+    drainBtn: { x: 0, y: 0, w: 54, h: 30 },
   }));
 
   layoutVessels();
@@ -183,6 +197,14 @@ function update(dt) {
   if (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN) {
     state.elapsedTime += dt;
     state.vessels.forEach((v) => {
+      // Flow at 18 units/sec; cannot fill and drain at the same time
+      if (v.filling) {
+        v.level = Math.min(v.max, v.level + GAME_CONFIG.flowSpeed * dt);
+        if (v.level >= v.max) v.filling = false;
+      } else if (v.draining) {
+        v.level = Math.max(0, v.level - GAME_CONFIG.flowSpeed * dt);
+        if (v.level <= 0) v.draining = false;
+      }
       v.matched = isVesselMatched(v);
     });
   }
@@ -447,8 +469,64 @@ function drawVessel(vessel) {
   ctx.strokeRect(lipX, y, lipW, 9);
 }
 
+function drawButton(rect, label, active, activeColor) {
+  if (!ctx) return;
+
+  ctx.save();
+  ctx.fillStyle = active ? activeColor : "#4f7965";
+  ctx.strokeStyle = active ? "#f5ebd8" : "#93bfa8";
+  ctx.lineWidth = active ? 2 : 1.5;
+
+  ctx.beginPath();
+  ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f8fbf7";
+  ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+  ctx.restore();
+}
+
 function drawVessels() {
-  state.vessels.forEach(drawVessel);
+  state.vessels.forEach((vessel) => {
+    drawVessel(vessel);
+    drawButton(vessel.fillBtn, "Fill", vessel.filling, "#2f8fa3");
+    drawButton(vessel.drainBtn, "Drain", vessel.draining, "#b85c38");
+  });
+}
+
+function pointInRect(px, py, rect) {
+  return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+}
+
+function getCanvasPoint(event) {
+  if (!canvas) return { x: 0, y: 0 };
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
+function handleCanvasClick(event) {
+  if (gameState !== GAME_STATES.PLAY && gameState !== GAME_STATES.OPEN) return;
+
+  const { x, y } = getCanvasPoint(event);
+  for (const vessel of state.vessels) {
+    if (pointInRect(x, y, vessel.fillBtn)) {
+      vessel.filling = !vessel.filling;
+      if (vessel.filling) vessel.draining = false;
+      return;
+    }
+    if (pointInRect(x, y, vessel.drainBtn)) {
+      vessel.draining = !vessel.draining;
+      if (vessel.draining) vessel.filling = false;
+      return;
+    }
+  }
 }
 
 function draw() {
@@ -502,6 +580,8 @@ function init() {
   if (sampleBtn) {
     sampleBtn.addEventListener("click", () => startLevel(state.levelIndex));
   }
+
+  canvas.addEventListener("click", handleCanvasClick);
 
   startLevel(0);
   lastTimestamp = 0;
