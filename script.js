@@ -97,6 +97,58 @@ const state = {
 };
 
 const STORAGE_KEY = "ceramic_clepsydra_progress_v1";
+let audioCtx = null;
+
+function playTone(freq, duration, type = "sine", gainPeak = 0.08) {
+  if (!state.soundEnabled) return;
+  try {
+    if (!audioCtx) {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      audioCtx = new AudioCtor();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(gainPeak, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (err) {
+    // Ignore audio errors safely
+  }
+}
+
+function playSound(kind) {
+  switch (kind) {
+    case "click":
+      playTone(460, 0.06, "sine", 0.05);
+      break;
+    case "lock":
+      playTone(580, 0.09, "triangle", 0.08);
+      setTimeout(() => playTone(760, 0.12, "triangle", 0.08), 70);
+      break;
+    case "crack":
+      playTone(220, 0.14, "sawtooth", 0.05);
+      break;
+    case "mistake":
+      playTone(170, 0.18, "square", 0.06);
+      break;
+    case "win":
+      playTone(523, 0.1, "triangle", 0.08);
+      setTimeout(() => playTone(659, 0.1, "triangle", 0.08), 90);
+      setTimeout(() => playTone(784, 0.18, "triangle", 0.09), 180);
+      break;
+    default:
+      break;
+  }
+}
 
 function loadProgress() {
   try {
@@ -311,6 +363,7 @@ function update(dt) {
           v.filling = false;
           v.draining = false;
           state.lives = Math.max(0, state.lives - 1);
+          playSound("mistake");
           setMessage(`Vessel ${v.id + 1} overflowed! Reset to 40 (-1 life).`);
           if (state.lives <= 0) {
             setMessage("The kiln cracked!");
@@ -364,6 +417,7 @@ function update(dt) {
             bridgeId: target.id,
             timeLeft: GAME_CONFIG.crackDuration,
           });
+          playSound("crack");
           setMessage("Thermal crack! Fix it before time runs out!");
         }
         state.crackTimer = level.crackInterval;
@@ -381,6 +435,7 @@ function update(dt) {
         }
         state.cracks.splice(i, 1);
         state.lives = Math.max(0, state.lives - 1);
+        playSound("mistake");
         setMessage("Crack broke the bridge! Blocks returned (-1 life).");
         if (state.lives <= 0) {
           setMessage("Out of lives! Kiln failed.");
@@ -997,6 +1052,7 @@ function tryOpenGate() {
     v.draining = false;
   });
   setMessage("Gate opened! Walking out...");
+  playSound("win");
   setGameState(GAME_STATES.OPEN);
 }
 
@@ -1031,6 +1087,7 @@ function toggleFill(index) {
   if (!vessel) return;
   vessel.filling = !vessel.filling;
   if (vessel.filling) vessel.draining = false;
+  playSound("click");
 }
 
 function toggleDrain(index) {
@@ -1038,6 +1095,7 @@ function toggleDrain(index) {
   if (!vessel) return;
   vessel.draining = !vessel.draining;
   if (vessel.draining) vessel.filling = false;
+  playSound("click");
 }
 
 function handleCanvasClick(event) {
@@ -1081,6 +1139,7 @@ function handleCanvasClick(event) {
             const otherBlock = otherId ? state.blocks.find((b) => b.id === otherId) : null;
 
             if (otherBlock && otherBlock.type === selected.type) {
+              playSound("mistake");
               setMessage("Same signs push apart");
               return;
             }
@@ -1091,7 +1150,10 @@ function handleCanvasClick(event) {
 
             if (otherBlock && otherBlock.type !== selected.type) {
               bridge.locked = true;
+              playSound("lock");
               setMessage("Bridge locked!");
+            } else {
+              playSound("click");
             }
           }
         }
