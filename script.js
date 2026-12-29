@@ -89,6 +89,8 @@ const state = {
   crackTimer: null,
   leakPerSec: 0,
   gateOpen: false,
+  potterX: 40,
+  potterWalkProgress: 0,
 };
 
 const canvas = document.getElementById("game-canvas");
@@ -97,6 +99,7 @@ const levelIndicator = document.getElementById("level-indicator");
 const statusIndicator = document.getElementById("status-indicator");
 const menuOverlay = document.getElementById("menu-overlay");
 const sampleBtn = document.getElementById("sample-btn");
+const openGateBtn = document.getElementById("open-gate-btn");
 
 let lastTimestamp = 0;
 let rafId = null;
@@ -152,8 +155,11 @@ function startLevel(index) {
   state.crackTimer = level.crackInterval;
   state.leakPerSec = level.leakPerSec;
   state.gateOpen = false;
+  state.potterX = 56;
+  state.potterWalkProgress = 0;
   state.cracks = [];
   state.drops = [];
+  hideOverlay();
 
   state.vessels = level.targets.map((target, i) => ({
     id: i,
@@ -228,7 +234,17 @@ function releaseBridgeBlocks(bridge) {
 function update(dt) {
   state.pulse += dt * 1.8;
 
-  if (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN) {
+  if (gameState === GAME_STATES.OPEN) {
+    state.potterWalkProgress += dt * 0.45;
+    state.potterX = 56 + (GAME_CONFIG.width - 140) * Math.min(1, state.potterWalkProgress);
+    if (state.potterWalkProgress >= 1) {
+      setGameState(GAME_STATES.WON);
+      showWinOverlay();
+    }
+    return;
+  }
+
+  if (gameState === GAME_STATES.PLAY) {
     state.elapsedTime += dt;
     state.vessels.forEach((v) => {
       // Flow at 18 units/sec; cannot fill and drain at the same time
@@ -820,7 +836,124 @@ function drawBridges() {
   }
 }
 
+function drawGate() {
+  if (!ctx) return;
+  const gateW = 64;
+  const gateH = 112;
+  const gateX = GAME_CONFIG.width - gateW - 22;
+  const gateY = GAME_CONFIG.height - GAME_CONFIG.floorHeight - gateH;
+
+  ctx.save();
+  ctx.fillStyle = state.gateOpen ? "#3f6e56" : "#4a2e22";
+  ctx.strokeStyle = state.gateOpen ? "#a6e6b8" : "#dfaa82";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(gateX, gateY, gateW, gateH, [32, 32, 0, 0]);
+  ctx.fill();
+  ctx.stroke();
+
+  if (state.gateOpen) {
+    ctx.fillStyle = "rgba(182, 238, 198, 0.35)";
+    ctx.beginPath();
+    ctx.roundRect(gateX + 10, gateY + 14, gateW - 20, gateH - 14, [24, 24, 0, 0]);
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = "rgba(245, 235, 216, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(gateX + gateW / 2, gateY + 6);
+    ctx.lineTo(gateX + gateW / 2, gateY + gateH);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPotter() {
+  if (!ctx || gameState !== GAME_STATES.OPEN) return;
+  const x = state.potterX;
+  const baseY = GAME_CONFIG.height - GAME_CONFIG.floorHeight;
+  const bob = Math.abs(Math.sin(state.pulse * 5)) * 4;
+
+  ctx.save();
+  // Legs
+  ctx.strokeStyle = "#f5ebd8";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - 6, baseY - 22);
+  ctx.lineTo(x - 8 + Math.sin(state.pulse * 6) * 5, baseY);
+  ctx.moveTo(x + 6, baseY - 22);
+  ctx.lineTo(x + 8 - Math.sin(state.pulse * 6) * 5, baseY);
+  ctx.stroke();
+  // Tunic
+  ctx.fillStyle = "#6fa088";
+  ctx.beginPath();
+  ctx.roundRect(x - 13, baseY - 52 - bob, 26, 32, 6);
+  ctx.fill();
+  // Head
+  ctx.fillStyle = "#e8c4a2";
+  ctx.beginPath();
+  ctx.arc(x, baseY - 64 - bob, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function hideOverlay() {
+  if (!menuOverlay) return;
+  menuOverlay.classList.remove("active");
+  menuOverlay.setAttribute("aria-hidden", "true");
+  menuOverlay.innerHTML = "";
+}
+
+function showWinOverlay() {
+  if (!menuOverlay) return;
+  const isLast = state.levelIndex >= LEVELS.length - 1;
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #93bfa8; border-radius: 14px; padding: 28px 34px; text-align: center; max-width: 420px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 10px;">${isLast ? "Kiln Master!" : "Gate Opened!"}</h2>
+      <p style="color: #dfaa82; margin-bottom: 20px;">${isLast ? "You completed all 5 levels." : `Level ${state.currentLevel} complete.`}</p>
+      <button type="button" class="btn-celadon" id="next-level-btn" style="font-size: 0.95rem; padding: 10px 20px;">
+        ${isLast ? "Play Again" : "Next Level"}
+      </button>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+
+  const nextBtn = document.getElementById("next-level-btn");
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      startLevel(isLast ? 0 : state.levelIndex + 1);
+    });
+  }
+}
+
+function tryOpenGate() {
+  if (gameState !== GAME_STATES.PLAY) return;
+
+  const missingVessels = state.vessels.filter((v) => !isVesselMatched(v)).length;
+  const unlockedBridges = state.bridges.filter((b) => !b.locked).length;
+
+  if (missingVessels > 0 || unlockedBridges > 0) {
+    const parts = [];
+    if (missingVessels > 0) parts.push(`${missingVessels} vessel${missingVessels > 1 ? "s" : ""} outside target band`);
+    if (unlockedBridges > 0) parts.push(`${unlockedBridges} bridge${unlockedBridges > 1 ? "s" : ""} unlocked`);
+    setMessage(`Cannot open gate: ${parts.join(" & ")}.`);
+    return;
+  }
+
+  state.gateOpen = true;
+  state.potterX = 56;
+  state.potterWalkProgress = 0;
+  state.vessels.forEach((v) => {
+    v.filling = false;
+    v.draining = false;
+  });
+  setMessage("Gate opened! Walking out...");
+  setGameState(GAME_STATES.OPEN);
+}
+
 function drawVessels() {
+  drawGate();
   drawBridges();
   state.vessels.forEach((vessel) => {
     drawVessel(vessel);
@@ -829,6 +962,7 @@ function drawVessels() {
   });
   drawDrops();
   drawBlockTray();
+  drawPotter();
 }
 
 function pointInRect(px, py, rect) {
@@ -1000,6 +1134,9 @@ function init() {
 
   if (sampleBtn) {
     sampleBtn.addEventListener("click", () => startLevel(state.levelIndex));
+  }
+  if (openGateBtn) {
+    openGateBtn.addEventListener("click", tryOpenGate);
   }
 
   canvas.addEventListener("click", handleCanvasClick);
