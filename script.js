@@ -1,22 +1,24 @@
 "use strict";
 
 /**
- * Ceramic Clepsydra — Phase 6
- * Preserves Phases 1–5 and adds:
- * - LEVELS array with 5 levels (name, targets, bridges, crackInterval, leakPerSec)
- * - startLevel(index) function that resets everything
- * - Every vessel starts at 10, player has 5 lives
+ * Ceramic Clepsydra — Phase 7
+ * Preserves Phases 1–6 and adds:
+ * - Ceramic jar vessels drawn with water from 0 to 100
+ * - Vessels centered evenly across the kiln shelf
+ * - current/target label above each vessel + target marker line
  */
 
 const GAME_CONFIG = {
   title: "Ceramic Clepsydra",
-  phase: 6,
+  phase: 8,
   totalLevels: 5,
   width: 900,
   height: 570,
+  floorHeight: 72,
   maxDt: 0.5,
   maxLives: 5,
   startWater: 10,
+  targetBand: 9,
 };
 
 const GAME_STATES = {
@@ -105,6 +107,25 @@ function setMessage(text) {
   state.message = text;
 }
 
+function layoutVessels() {
+  const count = state.vessels.length;
+  if (count === 0) return;
+
+  const jarW = 110;
+  const jarH = 190;
+  const gap = count >= 4 ? 54 : 84;
+  const totalW = count * jarW + (count - 1) * gap;
+  const startX = (GAME_CONFIG.width - totalW) / 2;
+  const y = GAME_CONFIG.height - GAME_CONFIG.floorHeight - jarH - 8;
+
+  state.vessels.forEach((vessel, i) => {
+    vessel.x = startX + i * (jarW + gap);
+    vessel.y = y;
+    vessel.w = jarW;
+    vessel.h = jarH;
+  });
+}
+
 function startLevel(index) {
   const safeIndex = Math.max(0, Math.min(index, LEVELS.length - 1));
   const level = LEVELS[safeIndex];
@@ -125,7 +146,13 @@ function startLevel(index) {
     target,
     max: 100,
     matched: false,
+    x: 0,
+    y: 0,
+    w: 110,
+    h: 190,
   }));
+
+  layoutVessels();
 
   state.bridges = Array.from({ length: level.bridges }, (_, i) => ({
     id: i,
@@ -146,11 +173,18 @@ function updateHud() {
   }
 }
 
+function isVesselMatched(vessel) {
+  return Math.abs(vessel.level - vessel.target) <= GAME_CONFIG.targetBand;
+}
+
 function update(dt) {
   state.pulse += dt * 1.8;
 
   if (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN) {
     state.elapsedTime += dt;
+    state.vessels.forEach((v) => {
+      v.matched = isVesselMatched(v);
+    });
   }
 }
 
@@ -253,6 +287,170 @@ function drawCanvasHud(width) {
   }
 }
 
+function traceJarBodyPath(x, y, w, h) {
+  if (!ctx) return;
+
+  const neckW = w * 0.6;
+  const neckX = x + (w - neckW) / 2;
+  const neckH = 22;
+  const shoulderY = y + neckH + 22;
+  const baseW = w * 0.74;
+  const baseX = x + (w - baseW) / 2;
+
+  ctx.beginPath();
+  ctx.moveTo(neckX, y + neckH);
+  ctx.lineTo(neckX + neckW, y + neckH);
+  ctx.quadraticCurveTo(x + w + 8, shoulderY, x + w - 4, y + h - 26);
+  ctx.quadraticCurveTo(x + w - 8, y + h, baseX + baseW, y + h);
+  ctx.lineTo(baseX, y + h);
+  ctx.quadraticCurveTo(x + 8, y + h, x + 4, y + h - 26);
+  ctx.quadraticCurveTo(x - 8, shoulderY, neckX, y + neckH);
+  ctx.closePath();
+}
+
+function drawVessel(vessel) {
+  if (!ctx) return;
+
+  const { x, y, w, h, level, target, max } = vessel;
+  const clamped = Math.max(0, Math.min(max, level));
+  const neckH = 22;
+  const interiorTop = y + neckH + 8;
+  const interiorBottom = y + h - 6;
+  const interiorH = interiorBottom - interiorTop;
+
+  // current/target label above vessel
+  ctx.fillStyle = vessel.matched ? "#93bfa8" : "#f5ebd8";
+  ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(`${Math.round(clamped)} / ${target}`, x + w / 2, y - 10);
+
+  // Soft shadow on shelf
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2, y + h + 4, w * 0.42, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer ceramic body fill
+  const clayGrad = ctx.createLinearGradient(x, y, x + w, y);
+  clayGrad.addColorStop(0, "#754430");
+  clayGrad.addColorStop(0.32, "#b57252");
+  clayGrad.addColorStop(0.68, "#94563c");
+  clayGrad.addColorStop(1, "#5c3324");
+
+  ctx.save();
+  traceJarBodyPath(x, y, w, h);
+  ctx.fillStyle = clayGrad;
+  ctx.fill();
+
+  // Clip water inside jar body
+  ctx.clip();
+
+  // Dark inner glaze tint
+  ctx.fillStyle = "rgba(22, 13, 10, 0.38)";
+  ctx.fillRect(x - 10, interiorTop, w + 20, interiorH + 10);
+
+  // Water fill (0 to 100)
+  const waterH = (clamped / max) * interiorH;
+  const waterY = interiorBottom - waterH;
+  if (waterH > 0) {
+    const wave = Math.sin(state.pulse * 1.4 + vessel.id) * 2.5;
+    const waterGrad = ctx.createLinearGradient(0, waterY, 0, interiorBottom);
+    waterGrad.addColorStop(0, "rgba(104, 198, 214, 0.92)");
+    waterGrad.addColorStop(1, "rgba(42, 118, 136, 0.96)");
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, interiorBottom + 10);
+    ctx.lineTo(x - 10, waterY);
+    ctx.quadraticCurveTo(x + w / 2, waterY + wave, x + w + 10, waterY);
+    ctx.lineTo(x + w + 10, interiorBottom + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // Water surface highlight
+    ctx.strokeStyle = "rgba(232, 250, 255, 0.65)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, waterY);
+    ctx.quadraticCurveTo(x + w / 2, waterY + wave, x + w + 6, waterY);
+    ctx.stroke();
+  }
+
+  // Target band (±9 units around target)
+  const bandMin = Math.max(0, target - GAME_CONFIG.targetBand);
+  const bandMax = Math.min(max, target + GAME_CONFIG.targetBand);
+  const bandTopY = interiorBottom - (bandMax / max) * interiorH;
+  const bandBottomY = interiorBottom - (bandMin / max) * interiorH;
+  ctx.fillStyle = vessel.matched
+    ? "rgba(111, 196, 134, 0.28)"
+    : "rgba(244, 211, 94, 0.22)";
+  ctx.fillRect(x, bandTopY, w, bandBottomY - bandTopY);
+
+  // Yellow target level marker line inside jar
+  const targetY = interiorBottom - (target / max) * interiorH;
+  ctx.save();
+  ctx.strokeStyle = "#f4d35e";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x + 6, targetY);
+  ctx.lineTo(x + w - 6, targetY);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+
+  // Jar outline
+  traceJarBodyPath(x, y, w, h);
+  ctx.strokeStyle = vessel.matched ? "#70c986" : "#dfaa82";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Green tick badge when water is inside the target band
+  if (vessel.matched) {
+    const tickX = x + w - 12;
+    const tickY = y + 18;
+    ctx.save();
+    ctx.fillStyle = "#3f9e5a";
+    ctx.strokeStyle = "#f5ebd8";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(tickX, tickY, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "#f8fbf7";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(tickX - 5, tickY);
+    ctx.lineTo(tickX - 1, tickY + 4);
+    ctx.lineTo(tickX + 5, tickY - 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ceramic neck & rim
+  const neckW = w * 0.6;
+  const neckX = x + (w - neckW) / 2;
+  ctx.fillStyle = "#8a4f37";
+  ctx.strokeStyle = "#dfaa82";
+  ctx.lineWidth = 2;
+  ctx.fillRect(neckX, y + 6, neckW, 18);
+  ctx.strokeRect(neckX, y + 6, neckW, 18);
+
+  // Flared lip
+  const lipW = neckW + 14;
+  const lipX = x + (w - lipW) / 2;
+  ctx.fillStyle = "#a86748";
+  ctx.fillRect(lipX, y, lipW, 9);
+  ctx.strokeRect(lipX, y, lipW, 9);
+}
+
+function drawVessels() {
+  state.vessels.forEach(drawVessel);
+}
+
 function draw() {
   if (!ctx || !canvas) return;
 
@@ -267,15 +465,17 @@ function draw() {
   ctx.stroke();
 
   // Floor shelf
-  const floorHeight = 72;
   ctx.fillStyle = "#3f281d";
-  ctx.fillRect(0, height - floorHeight, width, floorHeight);
+  ctx.fillRect(0, height - GAME_CONFIG.floorHeight, width, GAME_CONFIG.floorHeight);
   ctx.strokeStyle = "rgba(223, 170, 130, 0.4)";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, height - floorHeight);
-  ctx.lineTo(width, height - floorHeight);
+  ctx.moveTo(0, height - GAME_CONFIG.floorHeight);
+  ctx.lineTo(width, height - GAME_CONFIG.floorHeight);
   ctx.stroke();
+
+  // Ceramic vessels
+  drawVessels();
 
   // In-canvas HUD
   drawCanvasHud(width);
