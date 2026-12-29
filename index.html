@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ceramic Clepsydra</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="title-block">
+        <h1>Ceramic Clepsydra</h1>
+        <p class="subtitle">Phase 1 &middot; Project Brief &amp; Kiln Shell</p>
+      </div>
+      <div class="hud-stats">
+        <span class="badge" id="level-indicator">Level 1 / 5</span>
+        <span class="badge badge-muted" id="status-indicator">Ready</span>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="900" height="520" aria-label="Ceramic Clepsydra Game Board"></canvas>
+    </main>
+
+    <footer class="rules-bar">
+      <span>Fill &amp; drain water vessels</span>
+      <span>&bull;</span>
+      <span>Lock bridges with + / &minus; blocks</span>
+      <span>&bull;</span>
+      <span>Fix thermal cracks</span>
+      <span>&bull;</span>
+      <span>Open the kiln gate</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

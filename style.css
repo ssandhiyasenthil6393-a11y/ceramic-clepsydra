@@ -1,0 +1,111 @@
+:root {
+  --bg-deep: #1e1612;
+  --bg-kiln: #2b1f19;
+  --clay-dark: #4e3429;
+  --clay-mid: #8d4f36;
+  --clay-light: #d99b72;
+  --sand: #f0dfd1;
+  --water: #48a6b8;
+  --ember: #e37b3b;
+  --border: #6c4938;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at top, #3b271e 0%, var(--bg-deep) 70%);
+  color: var(--sand);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  padding: 16px;
+}
+
+.game-shell {
+  width: 100%;
+  max-width: 960px;
+  background: linear-gradient(180deg, #2d201a 0%, #221712 100%);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 22px;
+  border-bottom: 1px solid rgba(217, 155, 114, 0.22);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.title-block h1 {
+  font-size: 1.35rem;
+  letter-spacing: 0.04em;
+  color: var(--clay-light);
+}
+
+.subtitle {
+  font-size: 0.82rem;
+  color: rgba(240, 223, 209, 0.72);
+  margin-top: 2px;
+}
+
+.hud-stats {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--clay-mid);
+  color: #fff6ee;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.badge-muted {
+  background: rgba(78, 52, 41, 0.85);
+  color: var(--sand);
+}
+
+.stage-wrap {
+  padding: 18px;
+  display: flex;
+  justify-content: center;
+  background: var(--bg-kiln);
+}
+
+#game-canvas {
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 155, 114, 0.35);
+  background: #231914;
+}
+
+.rules-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 18px;
+  font-size: 0.82rem;
+  color: rgba(240, 223, 209, 0.78);
+  border-top: 1px solid rgba(217, 155, 114, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+}
