@@ -94,6 +94,7 @@ const state = {
   unlockedLevel: 0,
   clearedLevels: [],
   soundEnabled: true,
+  musicEnabled: true,
 };
 
 const STORAGE_KEY = "ceramic_clepsydra_progress_v1";
@@ -150,6 +151,82 @@ function playSound(kind) {
   }
 }
 
+// Phase 25: Calm, looping 12-note background melody (Web Audio API)
+const MUSIC_MELODY = [
+  293.66, 329.63, 369.99, 440.0,
+  369.99, 329.63, 293.66, 246.94,
+  293.66, 369.99, 440.0, 329.63,
+];
+let musicUnlocked = false;
+let musicNoteIndex = 0;
+let musicTimer = null;
+
+function shouldPlayMusic() {
+  return (
+    musicUnlocked &&
+    state.musicEnabled &&
+    gameState !== GAME_STATES.PAUSE &&
+    !document.hidden
+  );
+}
+
+function playMusicNote() {
+  if (!shouldPlayMusic()) return;
+  try {
+    if (!audioCtx) {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      audioCtx = new AudioCtor();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const freq = MUSIC_MELODY[musicNoteIndex % MUSIC_MELODY.length];
+    musicNoteIndex = (musicNoteIndex + 1) % MUSIC_MELODY.length;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.022, now + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.05);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 1.1);
+  } catch (err) {
+    // Ignore audio errors safely
+  }
+}
+
+function ensureMusicLoop() {
+  if (musicTimer !== null) return;
+  musicTimer = setInterval(playMusicNote, 1150);
+  playMusicNote();
+}
+
+function unlockMusic() {
+  if (!musicUnlocked) {
+    musicUnlocked = true;
+    ensureMusicLoop();
+  } else if (audioCtx && audioCtx.state === "suspended" && shouldPlayMusic()) {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+function syncMusicState() {
+  if (!audioCtx) return;
+  if (shouldPlayMusic()) {
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  } else if (audioCtx.state === "running" && (gameState === GAME_STATES.PAUSE || document.hidden)) {
+    audioCtx.suspend().catch(() => {});
+  }
+}
+
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -160,6 +237,9 @@ function loadProgress() {
     }
     if (Array.isArray(data.clearedLevels)) {
       state.clearedLevels = data.clearedLevels.filter((n) => typeof n === "number");
+    }
+    if (typeof data.musicEnabled === "boolean") {
+      state.musicEnabled = data.musicEnabled;
     }
   } catch (err) {
     // Ignore storage errors safely
@@ -173,6 +253,7 @@ function saveProgress() {
       JSON.stringify({
         unlockedLevel: state.unlockedLevel,
         clearedLevels: state.clearedLevels,
+        musicEnabled: state.musicEnabled,
       })
     );
   } catch (err) {
@@ -201,6 +282,7 @@ function setGameState(nextState) {
   if (sampleBtn) sampleBtn.hidden = !inLevel;
   if (openGateBtn) openGateBtn.hidden = !inLevel;
   if (menuBtn) menuBtn.hidden = !inLevel;
+  syncMusicState();
 }
 
 function setMessage(text) {
@@ -1284,6 +1366,7 @@ function showSettingsMenu() {
       <h2 style="color: #f5ebd8; margin-bottom: 16px;">Settings</h2>
       <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px;">
         <button type="button" class="btn-celadon" id="set-sound">Sound: ${state.soundEnabled ? "ON" : "OFF"}</button>
+        <button type="button" class="btn-celadon" id="set-music">Music: ${state.musicEnabled ? "ON" : "OFF"}</button>
         <button type="button" class="btn-celadon" id="set-unlock" style="background: #593829; border-color: #dfaa82;">Unlock All Levels</button>
         <button type="button" class="btn-celadon" id="set-reset" style="background: #7a342c; border-color: #ff9c8f;">Reset Progress</button>
       </div>
@@ -1295,6 +1378,12 @@ function showSettingsMenu() {
 
   document.getElementById("set-sound")?.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
+    showSettingsMenu();
+  });
+  document.getElementById("set-music")?.addEventListener("click", () => {
+    state.musicEnabled = !state.musicEnabled;
+    saveProgress();
+    syncMusicState();
     showSettingsMenu();
   });
   document.getElementById("set-unlock")?.addEventListener("click", () => {
@@ -1436,6 +1525,9 @@ function init() {
 
   canvas.addEventListener("click", handleCanvasClick);
   window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("pointerdown", unlockMusic, { once: false });
+  window.addEventListener("keydown", unlockMusic, { once: false });
+  document.addEventListener("visibilitychange", syncMusicState);
 
   loadProgress();
   showMainMenu();
