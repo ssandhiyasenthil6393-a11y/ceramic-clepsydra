@@ -258,6 +258,11 @@ function update(dt) {
         v.level = Math.max(0, v.level - GAME_CONFIG.flowSpeed * dt);
         if (v.level <= 0) v.draining = false;
       }
+      // Slow leak in levels 4 and 5 (never drops below 0)
+      if (state.leakPerSec > 0) {
+        v.level = Math.max(0, v.level - state.leakPerSec * dt);
+      }
+
       v.matched = isVesselMatched(v);
     });
 
