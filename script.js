@@ -82,6 +82,8 @@ const state = {
   vessels: [],
   drops: [],
   bridges: [],
+  blocks: [],
+  selectedBlockId: null,
   cracks: [],
   crackTimer: null,
   leakPerSec: 0,
@@ -175,6 +177,14 @@ function startLevel(index) {
     locked: false,
     value: 0,
   }));
+
+  state.blocks = [];
+  state.selectedBlockId = null;
+  for (let i = 0; i < level.bridges; i++) {
+    state.blocks.push({ id: `plus-${i}`, type: "+", used: false, x: 0, y: 0, w: 38, h: 38 });
+    state.blocks.push({ id: `minus-${i}`, type: "-", used: false, x: 0, y: 0, w: 38, h: 38 });
+  }
+  layoutBlocks();
 
   setMessage(`Reach targets: ${level.targets.join(", ")}`);
   setGameState(GAME_STATES.PLAY);
@@ -546,6 +556,71 @@ function drawDrops() {
   }
 }
 
+function layoutBlocks() {
+  const count = state.blocks.length;
+  if (count === 0) return;
+
+  const size = 36;
+  const gap = 8;
+  const trayW = count * size + (count - 1) * gap;
+  const startX = (GAME_CONFIG.width - trayW) / 2;
+  const y = 62;
+
+  state.blocks.forEach((block, i) => {
+    block.x = startX + i * (size + gap);
+    block.y = y;
+    block.w = size;
+    block.h = size;
+  });
+}
+
+function drawBlockTray() {
+  if (!ctx || state.blocks.length === 0) return;
+
+  const first = state.blocks[0];
+  const last = state.blocks[state.blocks.length - 1];
+  const pad = 10;
+  const trayX = first.x - pad;
+  const trayY = first.y - pad;
+  const trayW = last.x + last.w - first.x + pad * 2;
+  const trayH = first.h + pad * 2;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(24, 15, 11, 0.78)";
+  ctx.strokeStyle = "rgba(223, 170, 130, 0.38)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(trayX, trayY, trayW, trayH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f5ebd8";
+  ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText("BLOCKS:", trayX - 10, trayY + trayH / 2);
+
+  for (const block of state.blocks) {
+    if (block.used) continue;
+    const isSelected = block.id === state.selectedBlockId;
+    ctx.fillStyle = block.type === "+" ? "#4f7965" : "#8d4f36";
+    ctx.strokeStyle = isSelected ? "#ffffff" : "rgba(245, 235, 216, 0.45)";
+    ctx.lineWidth = isSelected ? 3 : 1.5;
+
+    ctx.beginPath();
+    ctx.roundRect(block.x, block.y, block.w, block.h, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fbf7";
+    ctx.font = '700 22px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(block.type, block.x + block.w / 2, block.y + block.h / 2 + 1);
+  }
+  ctx.restore();
+}
+
 function drawVessels() {
   state.vessels.forEach((vessel) => {
     drawVessel(vessel);
@@ -553,6 +628,7 @@ function drawVessels() {
     drawButton(vessel.drainBtn, "Drain", vessel.draining, "#b85c38");
   });
   drawDrops();
+  drawBlockTray();
 }
 
 function pointInRect(px, py, rect) {
@@ -586,6 +662,15 @@ function handleCanvasClick(event) {
   if (gameState !== GAME_STATES.PLAY && gameState !== GAME_STATES.OPEN) return;
 
   const { x, y } = getCanvasPoint(event);
+
+  // Check block tray clicks first
+  for (const block of state.blocks) {
+    if (!block.used && pointInRect(x, y, block)) {
+      state.selectedBlockId = state.selectedBlockId === block.id ? null : block.id;
+      return;
+    }
+  }
+
   for (let i = 0; i < state.vessels.length; i++) {
     const vessel = state.vessels[i];
     if (pointInRect(x, y, vessel.fillBtn)) {
