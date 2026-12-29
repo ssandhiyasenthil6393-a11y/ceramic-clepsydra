@@ -93,6 +93,7 @@ const state = {
   potterWalkProgress: 0,
   unlockedLevel: 0,
   clearedLevels: [],
+  soundEnabled: true,
 };
 
 const STORAGE_KEY = "ceramic_clepsydra_progress_v1";
@@ -1218,20 +1219,79 @@ function showSettingsMenu() {
   setGameState(GAME_STATES.MENU);
   menuOverlay.innerHTML = `
     <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 24px 30px; text-align: center; width: 320px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
-      <h2 style="color: #f5ebd8; margin-bottom: 12px;">Settings</h2>
-      <p style="color: #dfaa82; font-size: 0.88rem; margin-bottom: 18px;">More options coming in Phase 22+.</p>
+      <h2 style="color: #f5ebd8; margin-bottom: 16px;">Settings</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px;">
+        <button type="button" class="btn-celadon" id="set-sound">Sound: ${state.soundEnabled ? "ON" : "OFF"}</button>
+        <button type="button" class="btn-celadon" id="set-unlock" style="background: #593829; border-color: #dfaa82;">Unlock All Levels</button>
+        <button type="button" class="btn-celadon" id="set-reset" style="background: #7a342c; border-color: #ff9c8f;">Reset Progress</button>
+      </div>
       <button type="button" class="btn-celadon" id="back-to-menu" style="background: #593829; border-color: #dfaa82;">Back</button>
     </div>
   `;
   menuOverlay.classList.add("active");
   menuOverlay.setAttribute("aria-hidden", "false");
+
+  document.getElementById("set-sound")?.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    showSettingsMenu();
+  });
+  document.getElementById("set-unlock")?.addEventListener("click", () => {
+    state.unlockedLevel = LEVELS.length - 1;
+    saveProgress();
+    setMessage("All levels unlocked.");
+    showSettingsMenu();
+  });
+  document.getElementById("set-reset")?.addEventListener("click", () => {
+    state.unlockedLevel = 0;
+    state.clearedLevels = [];
+    saveProgress();
+    setMessage("Progress reset.");
+    showSettingsMenu();
+  });
   document.getElementById("back-to-menu")?.addEventListener("click", showMainMenu);
+}
+
+function showPauseOverlay() {
+  if (!menuOverlay) return;
+  setGameState(GAME_STATES.PAUSE);
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 26px 32px; text-align: center; width: 320px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 16px;">Paused</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button type="button" class="btn-celadon" id="pause-resume">Resume</button>
+        <button type="button" class="btn-celadon" id="pause-restart" style="background: #593829; border-color: #dfaa82;">Restart Level</button>
+        <button type="button" class="btn-celadon" id="pause-menu" style="background: #593829; border-color: #dfaa82;">Main Menu</button>
+      </div>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+
+  document.getElementById("pause-resume")?.addEventListener("click", () => {
+    hideOverlay();
+    setGameState(GAME_STATES.PLAY);
+  });
+  document.getElementById("pause-restart")?.addEventListener("click", () => startLevel(state.levelIndex));
+  document.getElementById("pause-menu")?.addEventListener("click", showMainMenu);
+}
+
+function togglePause() {
+  if (gameState === GAME_STATES.PLAY) {
+    showPauseOverlay();
+  } else if (gameState === GAME_STATES.PAUSE) {
+    hideOverlay();
+    setGameState(GAME_STATES.PLAY);
+  }
 }
 
 function handleKeyDown(event) {
   const key = event.key.toLowerCase();
 
-  // Instant restart on R key
+  // Instant restart on R key, Pause toggle on Escape
+  if (key === "escape" && (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.PAUSE)) {
+    togglePause();
+    return;
+  }
   if (key === "r" && (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.LOSE || gameState === GAME_STATES.WON)) {
     startLevel(state.levelIndex);
     return;
@@ -1309,7 +1369,7 @@ function init() {
     openGateBtn.addEventListener("click", tryOpenGate);
   }
   if (menuBtn) {
-    menuBtn.addEventListener("click", showMainMenu);
+    menuBtn.addEventListener("click", togglePause);
   }
 
   canvas.addEventListener("click", handleCanvasClick);
