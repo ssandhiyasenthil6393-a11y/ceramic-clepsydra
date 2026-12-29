@@ -100,6 +100,7 @@ const statusIndicator = document.getElementById("status-indicator");
 const menuOverlay = document.getElementById("menu-overlay");
 const sampleBtn = document.getElementById("sample-btn");
 const openGateBtn = document.getElementById("open-gate-btn");
+const menuBtn = document.getElementById("menu-btn");
 
 let lastTimestamp = 0;
 let rafId = null;
@@ -109,6 +110,10 @@ function setGameState(nextState) {
   if (!validStates.includes(nextState)) return;
   gameState = nextState;
   updateHud();
+  const inLevel = gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN || gameState === GAME_STATES.PAUSE;
+  if (sampleBtn) sampleBtn.hidden = !inLevel;
+  if (openGateBtn) openGateBtn.hidden = !inLevel;
+  if (menuBtn) menuBtn.hidden = !inLevel;
 }
 
 function setMessage(text) {
@@ -1088,10 +1093,94 @@ function showLoseOverlay() {
   const mainMenuBtn = document.getElementById("main-menu-btn");
   if (mainMenuBtn) {
     mainMenuBtn.addEventListener("click", () => {
-      hideOverlay();
-      setGameState(GAME_STATES.MENU);
+      showMainMenu();
     });
   }
+}
+
+function showMainMenu() {
+  if (!menuOverlay) return;
+  setGameState(GAME_STATES.MENU);
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #6fa088; border-radius: 14px; padding: 28px 34px; text-align: center; width: 320px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 6px;">Ceramic Clepsydra</h2>
+      <p style="color: #dfaa82; font-size: 0.86rem; margin-bottom: 20px;">Kiln Water Logic Puzzle</p>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button type="button" class="btn-celadon" id="mm-play">Play</button>
+        <button type="button" class="btn-celadon" id="mm-levels" style="background: #593829; border-color: #dfaa82;">Levels</button>
+        <button type="button" class="btn-celadon" id="mm-howto" style="background: #593829; border-color: #dfaa82;">How to Play</button>
+        <button type="button" class="btn-celadon" id="mm-settings" style="background: #593829; border-color: #dfaa82;">Settings</button>
+      </div>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+
+  document.getElementById("mm-play")?.addEventListener("click", () => startLevel(0));
+  document.getElementById("mm-levels")?.addEventListener("click", showLevelsMenu);
+  document.getElementById("mm-howto")?.addEventListener("click", showHowToPlay);
+  document.getElementById("mm-settings")?.addEventListener("click", showSettingsMenu);
+}
+
+function showLevelsMenu() {
+  if (!menuOverlay) return;
+  setGameState(GAME_STATES.MENU);
+  const buttons = LEVELS.map(
+    (lvl, idx) =>
+      `<button type="button" class="btn-celadon" data-level-idx="${idx}">${idx + 1}. ${lvl.name}</button>`
+  ).join("");
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 24px 30px; text-align: center; width: 340px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 14px;">Select Level</h2>
+      <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;">${buttons}</div>
+      <button type="button" class="btn-celadon" id="back-to-menu" style="background: #593829; border-color: #dfaa82;">Back</button>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+
+  menuOverlay.querySelectorAll("[data-level-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => startLevel(Number(btn.dataset.levelIdx)));
+  });
+  document.getElementById("back-to-menu")?.addEventListener("click", showMainMenu);
+}
+
+function showHowToPlay() {
+  if (!menuOverlay) return;
+  setGameState(GAME_STATES.MENU);
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 24px 30px; text-align: left; max-width: 440px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 12px; text-align: center;">How to Play</h2>
+      <ol style="color: #f5ebd8; font-size: 0.9rem; line-height: 1.7; padding-left: 20px; margin-bottom: 18px;">
+        <li>Click <strong>Fill</strong>/<strong>Drain</strong> (or keys <strong>1–4</strong> / <strong>Q–E</strong>) to adjust vessel water.</li>
+        <li>Stop each vessel inside the <strong>yellow ±9 target band</strong> for a green tick.</li>
+        <li>Select a <strong>+</strong> or <strong>−</strong> block and click a bridge socket to lock opposite signs.</li>
+        <li>Click any <strong>red thermal crack</strong> before its timer ends to save a life.</li>
+        <li>When all vessels match and bridges lock, click <strong>Open Gate</strong> to win.</li>
+      </ol>
+      <div style="text-align: center;">
+        <button type="button" class="btn-celadon" id="back-to-menu" style="background: #593829; border-color: #dfaa82;">Back</button>
+      </div>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+  document.getElementById("back-to-menu")?.addEventListener("click", showMainMenu);
+}
+
+function showSettingsMenu() {
+  if (!menuOverlay) return;
+  setGameState(GAME_STATES.MENU);
+  menuOverlay.innerHTML = `
+    <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 24px 30px; text-align: center; width: 320px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
+      <h2 style="color: #f5ebd8; margin-bottom: 12px;">Settings</h2>
+      <p style="color: #dfaa82; font-size: 0.88rem; margin-bottom: 18px;">More options coming in Phase 22+.</p>
+      <button type="button" class="btn-celadon" id="back-to-menu" style="background: #593829; border-color: #dfaa82;">Back</button>
+    </div>
+  `;
+  menuOverlay.classList.add("active");
+  menuOverlay.setAttribute("aria-hidden", "false");
+  document.getElementById("back-to-menu")?.addEventListener("click", showMainMenu);
 }
 
 function handleKeyDown(event) {
@@ -1174,11 +1263,14 @@ function init() {
   if (openGateBtn) {
     openGateBtn.addEventListener("click", tryOpenGate);
   }
+  if (menuBtn) {
+    menuBtn.addEventListener("click", showMainMenu);
+  }
 
   canvas.addEventListener("click", handleCanvasClick);
   window.addEventListener("keydown", handleKeyDown);
 
-  startLevel(0);
+  showMainMenu();
   lastTimestamp = 0;
   if (rafId !== null) {
     cancelAnimationFrame(rafId);
