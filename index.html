@@ -8,10 +8,10 @@
 </head>
 <body>
   <div class="game-shell">
-    <header class="hud">
+    <header class="title-bar">
       <div class="title-block">
         <h1>Ceramic Clepsydra</h1>
-        <p class="subtitle">Phase 1 &middot; Project Brief &amp; Kiln Shell</p>
+        <p class="subtitle">Phase 2 &middot; File Structure &amp; Canvas</p>
       </div>
       <div class="hud-stats">
         <span class="badge" id="level-indicator">Level 1 / 5</span>
@@ -19,8 +19,9 @@
       </div>
     </header>
 
-    <main class="stage-wrap">
-      <canvas id="game-canvas" width="900" height="520" aria-label="Ceramic Clepsydra Game Board"></canvas>
+    <main class="canvas-wrapper">
+      <canvas id="game-canvas" width="900" height="570" aria-label="Ceramic Clepsydra Game Board"></canvas>
+      <div id="menu-overlay" class="menu-overlay" aria-hidden="true"></div>
     </main>
 
     <footer class="rules-bar">
@@ -34,6 +35,6 @@
     </footer>
   </div>
 
-  <script src="game.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
