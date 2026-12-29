@@ -1,22 +1,37 @@
 "use strict";
 
 /**
- * Ceramic Clepsydra — Phase 3
- * Warm kiln theme (dark brown bricks, celadon green buttons, cream text)
- * and responsive canvas scaling on desktop and mobile.
+ * Ceramic Clepsydra — Phase 4
+ * Preserves Phases 1–3 and adds:
+ * - requestAnimationFrame loop with separate update(dt) and draw()
+ * - dt clamped to max 0.5 seconds
+ * - gameState variable: "menu" | "play" | "pause" | "open" | "won" | "lose"
  */
 
 const GAME_CONFIG = {
   title: "Ceramic Clepsydra",
-  phase: 3,
+  phase: 4,
   totalLevels: 5,
   width: 900,
   height: 570,
+  maxDt: 0.5,
 };
+
+const GAME_STATES = {
+  MENU: "menu",
+  PLAY: "play",
+  PAUSE: "pause",
+  OPEN: "open",
+  WON: "won",
+  LOSE: "lose",
+};
+
+let gameState = GAME_STATES.MENU;
 
 const state = {
   currentLevel: 1,
-  status: "Ready",
+  elapsedTime: 0,
+  pulse: 0,
 };
 
 const canvas = document.getElementById("game-canvas");
@@ -26,12 +41,31 @@ const statusIndicator = document.getElementById("status-indicator");
 const menuOverlay = document.getElementById("menu-overlay");
 const sampleBtn = document.getElementById("sample-btn");
 
+let lastTimestamp = 0;
+let rafId = null;
+
+function setGameState(nextState) {
+  const validStates = Object.values(GAME_STATES);
+  if (!validStates.includes(nextState)) return;
+  gameState = nextState;
+  updateHud();
+}
+
 function updateHud() {
   if (levelIndicator) {
     levelIndicator.textContent = `Level ${state.currentLevel} / ${GAME_CONFIG.totalLevels}`;
   }
   if (statusIndicator) {
-    statusIndicator.textContent = state.status;
+    statusIndicator.textContent = gameState.toUpperCase();
+  }
+}
+
+function update(dt) {
+  // Always advance subtle ambient pulse for kiln glow
+  state.pulse += dt * 1.8;
+
+  if (gameState === GAME_STATES.PLAY || gameState === GAME_STATES.OPEN) {
+    state.elapsedTime += dt;
   }
 }
 
@@ -56,15 +90,23 @@ function drawBrickWall(width, height) {
     }
   }
 
-  // Warm kiln glow overlay
-  const glow = ctx.createRadialGradient(width / 2, height * 0.45, 80, width / 2, height / 2, width * 0.65);
-  glow.addColorStop(0, "rgba(217, 136, 74, 0.14)");
-  glow.addColorStop(1, "rgba(18, 10, 6, 0.62)");
+  // Subtle breathing warm kiln glow
+  const glowAlpha = 0.12 + Math.sin(state.pulse) * 0.03;
+  const glow = ctx.createRadialGradient(
+    width / 2,
+    height * 0.45,
+    80,
+    width / 2,
+    height / 2,
+    width * 0.65
+  );
+  glow.addColorStop(0, `rgba(217, 136, 74, ${glowAlpha.toFixed(3)})`);
+  glow.addColorStop(1, "rgba(18, 10, 6, 0.64)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 }
 
-function drawKilnBackdrop() {
+function draw() {
   if (!ctx || !canvas) return;
 
   const { width, height } = canvas;
@@ -90,7 +132,7 @@ function drawKilnBackdrop() {
 
   // Center brief plaque
   const boxW = 540;
-  const boxH = 190;
+  const boxH = 196;
   const boxX = (width - boxW) / 2;
   const boxY = (height - boxH) / 2 - 20;
 
@@ -103,14 +145,14 @@ function drawKilnBackdrop() {
   ctx.fillStyle = "#f5ebd8";
   ctx.font = '600 28px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = "center";
-  ctx.fillText(GAME_CONFIG.title, width / 2, boxY + 58);
+  ctx.fillText(GAME_CONFIG.title, width / 2, boxY + 56);
 
   ctx.fillStyle = "rgba(245, 235, 216, 0.88)";
   ctx.font = '15px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(
     "Pure HTML, CSS & JavaScript  •  No Libraries  •  No Images",
     width / 2,
-    boxY + 94
+    boxY + 92
   );
 
   ctx.fillStyle = "#dfaa82";
@@ -118,25 +160,53 @@ function drawKilnBackdrop() {
   ctx.fillText(
     "Fill & drain vessels • Lock bridges with + / − blocks • Fix cracks • Open gate",
     width / 2,
-    boxY + 128
+    boxY + 126
   );
 
   ctx.fillStyle = "#93bfa8";
   ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText("Phase 3 Ready — Warm Kiln Theme & Responsive Canvas", width / 2, boxY + 162);
+  ctx.fillText(
+    `Phase 4 Ready • State: ${gameState} • Time: ${state.elapsedTime.toFixed(1)}s`,
+    width / 2,
+    boxY + 162
+  );
+}
+
+function gameLoop(timestamp) {
+  if (!lastTimestamp) {
+    lastTimestamp = timestamp;
+  }
+
+  const rawDt = (timestamp - lastTimestamp) / 1000;
+  lastTimestamp = timestamp;
+
+  // Limit dt to 0.5 seconds
+  const dt = Math.min(Math.max(rawDt, 0), GAME_CONFIG.maxDt);
+
+  update(dt);
+  draw();
+
+  rafId = requestAnimationFrame(gameLoop);
+}
+
+function resetGame() {
+  state.elapsedTime = 0;
+  setGameState(GAME_STATES.MENU);
 }
 
 function init() {
   if (!canvas || !ctx || !menuOverlay) return;
+
   if (sampleBtn) {
-    sampleBtn.addEventListener("click", () => {
-      state.status = "Ready";
-      updateHud();
-      drawKilnBackdrop();
-    });
+    sampleBtn.addEventListener("click", resetGame);
   }
+
   updateHud();
-  drawKilnBackdrop();
+  lastTimestamp = 0;
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+  }
+  rafId = requestAnimationFrame(gameLoop);
 }
 
 init();
