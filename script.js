@@ -91,7 +91,41 @@ const state = {
   gateOpen: false,
   potterX: 40,
   potterWalkProgress: 0,
+  unlockedLevel: 0,
+  clearedLevels: [],
 };
+
+const STORAGE_KEY = "ceramic_clepsydra_progress_v1";
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (typeof data.unlockedLevel === "number") {
+      state.unlockedLevel = Math.max(0, Math.min(LEVELS.length - 1, data.unlockedLevel));
+    }
+    if (Array.isArray(data.clearedLevels)) {
+      state.clearedLevels = data.clearedLevels.filter((n) => typeof n === "number");
+    }
+  } catch (err) {
+    // Ignore storage errors safely
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        unlockedLevel: state.unlockedLevel,
+        clearedLevels: state.clearedLevels,
+      })
+    );
+  } catch (err) {
+    // Ignore storage errors safely
+  }
+}
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
@@ -243,6 +277,13 @@ function update(dt) {
     state.potterWalkProgress += dt * 0.45;
     state.potterX = 56 + (GAME_CONFIG.width - 140) * Math.min(1, state.potterWalkProgress);
     if (state.potterWalkProgress >= 1) {
+      if (!state.clearedLevels.includes(state.levelIndex)) {
+        state.clearedLevels.push(state.levelIndex);
+      }
+      if (state.levelIndex + 1 > state.unlockedLevel && state.levelIndex + 1 < LEVELS.length) {
+        state.unlockedLevel = state.levelIndex + 1;
+      }
+      saveProgress();
       setGameState(GAME_STATES.WON);
       showWinOverlay();
     }
@@ -1125,10 +1166,12 @@ function showMainMenu() {
 function showLevelsMenu() {
   if (!menuOverlay) return;
   setGameState(GAME_STATES.MENU);
-  const buttons = LEVELS.map(
-    (lvl, idx) =>
-      `<button type="button" class="btn-celadon" data-level-idx="${idx}">${idx + 1}. ${lvl.name}</button>`
-  ).join("");
+  const buttons = LEVELS.map((lvl, idx) => {
+    const unlocked = idx <= state.unlockedLevel;
+    const cleared = state.clearedLevels.includes(idx);
+    const label = `${cleared ? "✓ " : unlocked ? "" : "🔒 "}${idx + 1}. ${lvl.name}`;
+    return `<button type="button" class="btn-celadon" data-level-idx="${idx}" ${unlocked ? "" : 'disabled style="opacity:0.45; cursor:not-allowed;"'}>${label}</button>`;
+  }).join("");
   menuOverlay.innerHTML = `
     <div style="background: rgba(24,15,11,0.95); border: 2px solid #dfaa82; border-radius: 14px; padding: 24px 30px; text-align: center; width: 340px; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
       <h2 style="color: #f5ebd8; margin-bottom: 14px;">Select Level</h2>
@@ -1140,7 +1183,9 @@ function showLevelsMenu() {
   menuOverlay.setAttribute("aria-hidden", "false");
 
   menuOverlay.querySelectorAll("[data-level-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => startLevel(Number(btn.dataset.levelIdx)));
+    if (!btn.disabled) {
+      btn.addEventListener("click", () => startLevel(Number(btn.dataset.levelIdx)));
+    }
   });
   document.getElementById("back-to-menu")?.addEventListener("click", showMainMenu);
 }
@@ -1270,6 +1315,7 @@ function init() {
   canvas.addEventListener("click", handleCanvasClick);
   window.addEventListener("keydown", handleKeyDown);
 
+  loadProgress();
   showMainMenu();
   lastTimestamp = 0;
   if (rafId !== null) {
