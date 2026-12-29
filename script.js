@@ -175,8 +175,17 @@ function startLevel(index) {
   state.bridges = Array.from({ length: level.bridges }, (_, i) => ({
     id: i,
     locked: false,
-    value: 0,
+    sockets: [null, null], // stores block ids placed in left/right sockets
+    socketRects: [
+      { x: 0, y: 0, w: 30, h: 30 },
+      { x: 0, y: 0, w: 30, h: 30 },
+    ],
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 44,
   }));
+  layoutBridges();
 
   state.blocks = [];
   state.selectedBlockId = null;
@@ -621,7 +630,90 @@ function drawBlockTray() {
   ctx.restore();
 }
 
+function layoutBridges() {
+  const count = state.bridges.length;
+  if (count === 0) return;
+
+  const bridgeW = 86;
+  const bridgeH = 44;
+  const socketSize = 30;
+  const gap = 36;
+  const totalW = count * bridgeW + (count - 1) * gap;
+  const startX = (GAME_CONFIG.width - totalW) / 2;
+  const y = 132;
+
+  state.bridges.forEach((bridge, i) => {
+    bridge.x = startX + i * (bridgeW + gap);
+    bridge.y = y;
+    bridge.w = bridgeW;
+    bridge.h = bridgeH;
+    bridge.socketRects = [
+      { x: bridge.x + 8, y: bridge.y + 7, w: socketSize, h: socketSize },
+      { x: bridge.x + bridgeW - socketSize - 8, y: bridge.y + 7, w: socketSize, h: socketSize },
+    ];
+  });
+}
+
+function drawBridges() {
+  if (!ctx || state.bridges.length === 0) return;
+
+  for (const bridge of state.bridges) {
+    // Gap platform / bridge frame
+    ctx.save();
+    ctx.fillStyle = "rgba(20, 12, 8, 0.72)";
+    ctx.strokeStyle = bridge.locked ? "#70c986" : "#dfaa82";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bridge.x, bridge.y, bridge.w, bridge.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Small gap notch in the middle
+    if (!bridge.locked) {
+      ctx.strokeStyle = "rgba(223, 170, 130, 0.45)";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(bridge.x + bridge.w / 2, bridge.y + 6);
+      ctx.lineTo(bridge.x + bridge.w / 2, bridge.y + bridge.h - 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Two sockets
+    bridge.socketRects.forEach((rect, sIdx) => {
+      const blockId = bridge.sockets[sIdx];
+      const block = blockId ? state.blocks.find((b) => b.id === blockId) : null;
+
+      if (block) {
+        ctx.fillStyle = block.type === "+" ? "#4f7965" : "#8d4f36";
+        ctx.strokeStyle = "#f5ebd8";
+        ctx.lineWidth = 2;
+      } else {
+        ctx.fillStyle = "rgba(15, 9, 6, 0.85)";
+        ctx.strokeStyle = "rgba(245, 235, 216, 0.35)";
+        ctx.lineWidth = 1.5;
+      }
+
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      if (block) {
+        ctx.fillStyle = "#f8fbf7";
+        ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(block.type, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
+      }
+    });
+
+    ctx.restore();
+  }
+}
+
 function drawVessels() {
+  drawBridges();
   state.vessels.forEach((vessel) => {
     drawVessel(vessel);
     drawButton(vessel.fillBtn, "Fill", vessel.filling, "#2f8fa3");
@@ -668,6 +760,30 @@ function handleCanvasClick(event) {
     if (!block.used && pointInRect(x, y, block)) {
       state.selectedBlockId = state.selectedBlockId === block.id ? null : block.id;
       return;
+    }
+  }
+
+  // Check bridge socket clicks
+  for (const bridge of state.bridges) {
+    for (let sIdx = 0; sIdx < bridge.socketRects.length; sIdx++) {
+      if (pointInRect(x, y, bridge.socketRects[sIdx])) {
+        const currentId = bridge.sockets[sIdx];
+        if (currentId) {
+          // Return filled socket block to tray
+          const existing = state.blocks.find((b) => b.id === currentId);
+          if (existing) existing.used = false;
+          bridge.sockets[sIdx] = null;
+        } else if (state.selectedBlockId) {
+          // Place selected block into empty socket
+          const selected = state.blocks.find((b) => b.id === state.selectedBlockId && !b.used);
+          if (selected) {
+            selected.used = true;
+            bridge.sockets[sIdx] = selected.id;
+            state.selectedBlockId = null;
+          }
+        }
+        return;
+      }
     }
   }
 
