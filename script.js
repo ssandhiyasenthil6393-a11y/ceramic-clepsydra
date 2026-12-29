@@ -20,6 +20,7 @@ const GAME_CONFIG = {
   startWater: 10,
   targetBand: 9,
   flowSpeed: 18,
+  crackDuration: 10,
 };
 
 const GAME_STATES = {
@@ -265,6 +266,36 @@ function update(dt) {
 
       if (drop.y >= waterY) {
         state.drops.splice(i, 1);
+      }
+    }
+
+    // Update thermal crack spawning (Levels 2–5)
+    const level = LEVELS[state.levelIndex];
+    if (level && level.crackInterval !== null && state.crackTimer !== null) {
+      state.crackTimer -= dt;
+      if (state.crackTimer <= 0) {
+        const candidates = state.bridges.filter(
+          (b) => b.locked && !state.cracks.some((c) => c.bridgeId === b.id)
+        );
+        if (candidates.length > 0) {
+          const target = candidates[Math.floor(Math.random() * candidates.length)];
+          state.cracks.push({
+            bridgeId: target.id,
+            timeLeft: GAME_CONFIG.crackDuration,
+          });
+          setMessage("Thermal crack! Fix it before time runs out!");
+        }
+        state.crackTimer = level.crackInterval;
+      }
+    }
+
+    // Update active cracks countdown
+    for (let i = state.cracks.length - 1; i >= 0; i--) {
+      const crack = state.cracks[i];
+      crack.timeLeft -= dt;
+      if (crack.timeLeft <= 0) {
+        // Crack finished — remove crack (Phase 17 will add break/penalty if needed)
+        state.cracks.splice(i, 1);
       }
     }
   }
@@ -561,6 +592,27 @@ function drawDrops() {
     ctx.quadraticCurveTo(drop.x - drop.r, drop.y, drop.x, drop.y - drop.r * 1.4);
     ctx.closePath();
     ctx.fill();
+    // Draw thermal crack (red zigzag + countdown) if active on this bridge
+    const crack = state.cracks.find((c) => c.bridgeId === bridge.id);
+    if (crack) {
+      ctx.save();
+      ctx.strokeStyle = "#ff4d3d";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(bridge.x + bridge.w * 0.28, bridge.y + 4);
+      ctx.lineTo(bridge.x + bridge.w * 0.44, bridge.y + bridge.h * 0.35);
+      ctx.lineTo(bridge.x + bridge.w * 0.34, bridge.y + bridge.h * 0.6);
+      ctx.lineTo(bridge.x + bridge.w * 0.56, bridge.y + bridge.h - 4);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffedea";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`${Math.ceil(crack.timeLeft)}s`, bridge.x + bridge.w / 2, bridge.y - 4);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 }
@@ -716,6 +768,27 @@ function drawBridges() {
         ctx.fillText(block.type, rect.x + rect.w / 2, rect.y + rect.h / 2 + 1);
       }
     });
+
+    // Draw thermal crack (red zigzag + countdown) if active on this bridge
+    const crack = state.cracks.find((c) => c.bridgeId === bridge.id);
+    if (crack) {
+      ctx.save();
+      ctx.strokeStyle = "#ff4d3d";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(bridge.x + bridge.w * 0.28, bridge.y + 4);
+      ctx.lineTo(bridge.x + bridge.w * 0.44, bridge.y + bridge.h * 0.35);
+      ctx.lineTo(bridge.x + bridge.w * 0.34, bridge.y + bridge.h * 0.6);
+      ctx.lineTo(bridge.x + bridge.w * 0.56, bridge.y + bridge.h - 4);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffedea";
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`${Math.ceil(crack.timeLeft)}s`, bridge.x + bridge.w / 2, bridge.y - 4);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
