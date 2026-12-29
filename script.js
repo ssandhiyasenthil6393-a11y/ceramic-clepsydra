@@ -213,6 +213,18 @@ function isVesselMatched(vessel) {
   return Math.abs(vessel.level - vessel.target) <= GAME_CONFIG.targetBand;
 }
 
+function releaseBridgeBlocks(bridge) {
+  for (let sIdx = 0; sIdx < bridge.sockets.length; sIdx++) {
+    const blockId = bridge.sockets[sIdx];
+    if (blockId) {
+      const block = state.blocks.find((b) => b.id === blockId);
+      if (block) block.used = false;
+      bridge.sockets[sIdx] = null;
+    }
+  }
+  bridge.locked = false;
+}
+
 function update(dt) {
   state.pulse += dt * 1.8;
 
@@ -294,8 +306,17 @@ function update(dt) {
       const crack = state.cracks[i];
       crack.timeLeft -= dt;
       if (crack.timeLeft <= 0) {
-        // Crack finished — remove crack (Phase 17 will add break/penalty if needed)
+        const bridge = state.bridges.find((b) => b.id === crack.bridgeId);
+        if (bridge) {
+          releaseBridgeBlocks(bridge);
+        }
         state.cracks.splice(i, 1);
+        state.lives = Math.max(0, state.lives - 1);
+        setMessage("Crack broke the bridge! Blocks returned (-1 life).");
+        if (state.lives <= 0) {
+          setMessage("Out of lives! Kiln failed.");
+          setGameState(GAME_STATES.LOSE);
+        }
       }
     }
   }
@@ -845,8 +866,16 @@ function handleCanvasClick(event) {
     }
   }
 
-  // Check bridge socket clicks
+  // Check bridge socket clicks (and cracked bridge repair)
   for (const bridge of state.bridges) {
+    const crackIdx = state.cracks.findIndex((c) => c.bridgeId === bridge.id);
+    if (crackIdx !== -1 && pointInRect(x, y, bridge)) {
+      releaseBridgeBlocks(bridge);
+      state.cracks.splice(crackIdx, 1);
+      setMessage("Crack repaired! Blocks returned to tray.");
+      return;
+    }
+
     for (let sIdx = 0; sIdx < bridge.socketRects.length; sIdx++) {
       if (pointInRect(x, y, bridge.socketRects[sIdx])) {
         const currentId = bridge.sockets[sIdx];
