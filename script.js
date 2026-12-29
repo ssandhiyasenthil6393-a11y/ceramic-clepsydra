@@ -211,7 +211,17 @@ function update(dt) {
             r: 3 + Math.random() * 2,
           });
         }
-        if (v.level >= v.max) v.filling = false;
+        if (v.level >= v.max) {
+          v.level = 40;
+          v.filling = false;
+          v.draining = false;
+          state.lives = Math.max(0, state.lives - 1);
+          setMessage(`Vessel ${v.id + 1} overflowed! Reset to 40 (-1 life).`);
+          if (state.lives <= 0) {
+            setMessage("Out of lives! Kiln failed.");
+            setGameState(GAME_STATES.LOSE);
+          }
+        }
       } else if (v.draining) {
         v.level = Math.max(0, v.level - GAME_CONFIG.flowSpeed * dt);
         if (v.level <= 0) v.draining = false;
