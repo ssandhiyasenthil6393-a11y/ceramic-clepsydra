@@ -1,20 +1,21 @@
 "use strict";
 
 /**
- * Ceramic Clepsydra — Phase 4
- * Preserves Phases 1–3 and adds:
- * - requestAnimationFrame loop with separate update(dt) and draw()
- * - dt clamped to max 0.5 seconds
- * - gameState variable: "menu" | "play" | "pause" | "open" | "won" | "lose"
+ * Ceramic Clepsydra — Phase 5
+ * Preserves Phases 1–4 and adds:
+ * - Brick background drawn on canvas
+ * - In-canvas HUD: level name (top left), lives as hearts (top right),
+ *   and a message line in the middle
  */
 
 const GAME_CONFIG = {
   title: "Ceramic Clepsydra",
-  phase: 4,
+  phase: 5,
   totalLevels: 5,
   width: 900,
   height: 570,
   maxDt: 0.5,
+  maxLives: 3,
 };
 
 const GAME_STATES = {
@@ -26,10 +27,21 @@ const GAME_STATES = {
   LOSE: "lose",
 };
 
+const LEVEL_NAMES = [
+  "1. Clay Basin",
+  "2. Twin Vessels",
+  "3. Bridge Lock",
+  "4. Thermal Seam",
+  "5. Kiln Gate",
+];
+
 let gameState = GAME_STATES.MENU;
 
 const state = {
   currentLevel: 1,
+  levelName: LEVEL_NAMES[0],
+  lives: GAME_CONFIG.maxLives,
+  message: "Fill & drain vessels to balance the kiln.",
   elapsedTime: 0,
   pulse: 0,
 };
@@ -49,6 +61,10 @@ function setGameState(nextState) {
   if (!validStates.includes(nextState)) return;
   gameState = nextState;
   updateHud();
+}
+
+function setMessage(text) {
+  state.message = text;
 }
 
 function updateHud() {
@@ -106,6 +122,84 @@ function drawBrickWall(width, height) {
   ctx.fillRect(0, 0, width, height);
 }
 
+function drawHeart(cx, cy, size, filled) {
+  if (!ctx) return;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.35);
+  ctx.bezierCurveTo(
+    size * 0.5,
+    -size * 0.2,
+    size,
+    size * 0.35,
+    0,
+    size
+  );
+  ctx.bezierCurveTo(
+    -size,
+    size * 0.35,
+    -size * 0.5,
+    -size * 0.2,
+    0,
+    size * 0.35
+  );
+  ctx.closePath();
+
+  if (filled) {
+    ctx.fillStyle = "#d95b4c";
+    ctx.fill();
+    ctx.strokeStyle = "#f5ebd8";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(24, 15, 11, 0.6)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(245, 235, 216, 0.4)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawCanvasHud(width) {
+  if (!ctx) return;
+
+  // Top translucent HUD bar
+  const barH = 48;
+  ctx.fillStyle = "rgba(20, 12, 8, 0.78)";
+  ctx.fillRect(0, 0, width, barH);
+  ctx.strokeStyle = "rgba(223, 170, 130, 0.32)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, barH);
+  ctx.lineTo(width, barH);
+  ctx.stroke();
+
+  // Top-left: Level name
+  ctx.fillStyle = "#f5ebd8";
+  ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(state.levelName, 20, barH / 2);
+
+  // Middle: Message line
+  ctx.fillStyle = "#dfaa82";
+  ctx.font = '500 14px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(state.message, width / 2, barH / 2);
+
+  // Top-right: Lives as hearts
+  const heartSpacing = 28;
+  const startX = width - 26 - (GAME_CONFIG.maxLives - 1) * heartSpacing;
+  const heartY = barH / 2 - 7;
+  for (let i = 0; i < GAME_CONFIG.maxLives; i++) {
+    drawHeart(startX + i * heartSpacing, heartY, 13, i < state.lives);
+  }
+}
+
 function draw() {
   if (!ctx || !canvas) return;
 
@@ -130,46 +224,8 @@ function draw() {
   ctx.lineTo(width, height - floorHeight);
   ctx.stroke();
 
-  // Center brief plaque
-  const boxW = 540;
-  const boxH = 196;
-  const boxX = (width - boxW) / 2;
-  const boxY = (height - boxH) / 2 - 20;
-
-  ctx.fillStyle = "rgba(24, 15, 11, 0.86)";
-  ctx.strokeStyle = "#6fa088";
-  ctx.lineWidth = 2;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
-  ctx.strokeRect(boxX, boxY, boxW, boxH);
-
-  ctx.fillStyle = "#f5ebd8";
-  ctx.font = '600 28px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = "center";
-  ctx.fillText(GAME_CONFIG.title, width / 2, boxY + 56);
-
-  ctx.fillStyle = "rgba(245, 235, 216, 0.88)";
-  ctx.font = '15px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(
-    "Pure HTML, CSS & JavaScript  •  No Libraries  •  No Images",
-    width / 2,
-    boxY + 92
-  );
-
-  ctx.fillStyle = "#dfaa82";
-  ctx.font = '14px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(
-    "Fill & drain vessels • Lock bridges with + / − blocks • Fix cracks • Open gate",
-    width / 2,
-    boxY + 126
-  );
-
-  ctx.fillStyle = "#93bfa8";
-  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(
-    `Phase 4 Ready • State: ${gameState} • Time: ${state.elapsedTime.toFixed(1)}s`,
-    width / 2,
-    boxY + 162
-  );
+  // In-canvas HUD (level name, message line, hearts)
+  drawCanvasHud(width);
 }
 
 function gameLoop(timestamp) {
@@ -191,6 +247,9 @@ function gameLoop(timestamp) {
 
 function resetGame() {
   state.elapsedTime = 0;
+  state.lives = GAME_CONFIG.maxLives;
+  state.levelName = LEVEL_NAMES[state.currentLevel - 1] || LEVEL_NAMES[0];
+  setMessage("Fill & drain vessels to balance the kiln.");
   setGameState(GAME_STATES.MENU);
 }
 
