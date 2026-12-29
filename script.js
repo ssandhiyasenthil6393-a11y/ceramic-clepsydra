@@ -511,21 +511,53 @@ function getCanvasPoint(event) {
   };
 }
 
+function toggleFill(index) {
+  const vessel = state.vessels[index];
+  if (!vessel) return;
+  vessel.filling = !vessel.filling;
+  if (vessel.filling) vessel.draining = false;
+}
+
+function toggleDrain(index) {
+  const vessel = state.vessels[index];
+  if (!vessel) return;
+  vessel.draining = !vessel.draining;
+  if (vessel.draining) vessel.filling = false;
+}
+
 function handleCanvasClick(event) {
   if (gameState !== GAME_STATES.PLAY && gameState !== GAME_STATES.OPEN) return;
 
   const { x, y } = getCanvasPoint(event);
-  for (const vessel of state.vessels) {
+  for (let i = 0; i < state.vessels.length; i++) {
+    const vessel = state.vessels[i];
     if (pointInRect(x, y, vessel.fillBtn)) {
-      vessel.filling = !vessel.filling;
-      if (vessel.filling) vessel.draining = false;
+      toggleFill(i);
       return;
     }
     if (pointInRect(x, y, vessel.drainBtn)) {
-      vessel.draining = !vessel.draining;
-      if (vessel.draining) vessel.filling = false;
+      toggleDrain(i);
       return;
     }
+  }
+}
+
+function handleKeyDown(event) {
+  if (gameState !== GAME_STATES.PLAY && gameState !== GAME_STATES.OPEN) return;
+
+  const key = event.key.toLowerCase();
+  const fillKeys = ["1", "2", "3", "4"];
+  const drainKeys = ["q", "w", "e", "r"];
+
+  const fillIndex = fillKeys.indexOf(key);
+  if (fillIndex !== -1 && fillIndex < state.vessels.length) {
+    toggleFill(fillIndex);
+    return;
+  }
+
+  const drainIndex = drainKeys.indexOf(key);
+  if (drainIndex !== -1 && drainIndex < state.vessels.length) {
+    toggleDrain(drainIndex);
   }
 }
 
@@ -582,6 +614,7 @@ function init() {
   }
 
   canvas.addEventListener("click", handleCanvasClick);
+  window.addEventListener("keydown", handleKeyDown);
 
   startLevel(0);
   lastTimestamp = 0;
